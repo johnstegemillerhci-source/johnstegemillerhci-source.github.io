@@ -86,6 +86,8 @@ h2{font-size:20px;margin:30px 0 0;padding-top:16px;border-top:2px solid var(--ln
 .done{display:none;background:var(--f);border:2px solid var(--g);border-radius:12px;padding:14px;margin-top:20px}
 .done.on{display:block}
 .done p{margin:8px 0}
+.saved{font-weight:800;color:var(--gd)}
+.saved.bad{color:var(--red)}
 #out{font-size:15px;min-height:260px;background:var(--bg);margin:6px 0}
 .act{display:grid;gap:10px;margin:10px 0}
 .act button{min-height:54px;font:inherit;font-weight:800;border-radius:12px;border:0;background:var(--g);color:#fff}
@@ -97,6 +99,7 @@ h2{font-size:20px;margin:30px 0 0;padding-top:16px;border-top:2px solid var(--ln
 <button type="button" id="sms">ENVIAR POR TEXTO A JOHN <span class="en" style="color:#fff">/ Text to John</span></button>
 <button type="button" class="o" id="copy">Copiar <span class="en">/ Copy</span></button>
 </div>
+<p id="saved" class="saved"></p>
 <p id="howCopy"><b>1. Mantenga el dedo en el reporte y toque Copiar.</b> <span class="en">Hold your finger on the report and tap Copy.</span></p>
 <textarea id="out" rows="12" aria-label="Reporte"></textarea>
 <p><b>2. Abra su chat con John, pegue y agregue fotos de recibos.</b> <span class="en">Open your text with John, paste, and add receipt photos.</span></p>
@@ -117,6 +120,8 @@ h2{font-size:20px;margin:30px 0 0;padding-top:16px;border-top:2px solid var(--ln
 <script>
 {
 const PHONE = "4082064093";
+const SHEET_URL = "https://script.google.com/macros/s/AKfycby9Ce90Fm_bZ0bXVSRGdSIn8g8TZSSkY0VXeFNpBkVrS0gFLAwtFOk6jk_zvCB2LhliMA/exec";
+let reportId = "", payload = null;
 const CODES = ["0042 Landscape","5140 Electrical $40+/hr","5190 Electrical <$40/hr","5187 Plumbing $35+/hr","5183 Plumbing <$35/hr","5205 Concrete $36+/hr","5201 Concrete <$36/hr","5348 Tile or Stone","5432 Carpentry $46+/hr","5403 Carpentry <$46/hr","5436 Hardwood Flooring","5447 Drywall $45+/hr","5446 Drywall <$45/hr","5482 Painting $36+/hr","5474 Painting <$36/hr","5485 Stucco $42+/hr","5484 Stucco <$42/hr","5542 HVAC $37+/hr","5538 HVAC <$37/hr","6220 Excavation $45+/hr","6218 Excavation <$45/hr","8810 Clerical / N.O.C."];
 const $ = id => document.getElementById(id);
 const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -231,6 +236,7 @@ function build(){
     let s=0;
     t+="\nRecibos/Receipts:\n"+R.map(r=>{const m=parseFloat(r.m)||0;s+=m;return `- ${r.t||"Tienda"} $${m.toFixed(2)} | ${r.j}${r.p?` | ${r.p}`:""}`}).join("\n")+`\nTotal: $${s.toFixed(2)}`;
   } else t+="\nRecibos/Receipts: ninguno/none";
+  payload={id:reportId,fecha:$("fecha").value||today(),nombre,jobs:J.map(j=>({tr:j.tr,ent:fmt12(j.ent),sal:fmt12(j.sal),alm:j.alm,h:Math.round(j.h*100)/100,cod:j.cod,x:j.x,que:j.que})),recibos:bought?R.map(r=>({j:r.j,t:r.t,m:parseFloat(r.m)||0,p:r.p})):[]};
   store.set("hci_nombre",nombre); store.set("hci_codigo",J[0].cod);
   let saved=store.get("hci_jobs")||[];
   J.forEach(j=>{saved=[j.tr,...saved.filter(x=>x!==j.tr)]});
@@ -243,6 +249,7 @@ function loadRemembered(){
   $("jobList").innerHTML=(store.get("hci_jobs")||[]).map(j=>`<option value="${esc(j)}">`).join("");
 }
 function start(){
+  reportId=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   $("jobs").innerHTML=""; $("fecha").value=today(); loadRemembered();
   addJob(); setBought(false); $("done").classList.remove("on"); $("err").textContent="";
 }
@@ -251,9 +258,16 @@ if(topLevel){$("act").hidden=false;$("howCopy").innerHTML='<b>O mantenga el dedo
 $("send").addEventListener("click",()=>{
   const t=build(); if(!t) return;
   $("out").value=t; $("done").classList.add("on");
+  saveToSheet();
   $("done").scrollIntoView({block:"start"});
   if(!topLevel) setTimeout(()=>{try{$("out").focus();$("out").setSelectionRange(0,t.length)}catch(e){}},350);
 });
+function saveToSheet(){
+  const el=$("saved"); el.className="saved"; el.textContent="Guardando… / Saving…";
+  fetch(SHEET_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)})
+    .then(()=>{el.textContent="✓ Guardado / Saved. Ahora mande el texto a John. / Now text it to John."})
+    .catch(()=>{el.className="saved bad";el.textContent="Sin señal: no se guardó. Mande el texto igual. / No signal: not saved. Text it anyway."});
+}
 $("out").addEventListener("focus",()=>{try{$("out").setSelectionRange(0,$("out").value.length)}catch(e){}});
 $("sms").addEventListener("click",()=>{location.href=`sms:${PHONE}?&body=${encodeURIComponent($("out").value)}`});
 $("copy").addEventListener("click",async()=>{
