@@ -40,7 +40,8 @@ h2{font-size:20px;margin:30px 0 0;padding-top:16px;border-top:2px solid var(--ln
 <main>
 <form id="f" autocomplete="off">
 <label for="nombre">Su nombre <span class="en">/ Your name</span></label>
-<input id="nombre">
+<select id="nombreSel"></select>
+<input id="nombre" placeholder="Escriba su nombre / Type your name" hidden>
 <label for="fecha">Fecha <span class="en">/ Date</span></label>
 <input id="fecha" type="date">
 
@@ -122,6 +123,33 @@ h2{font-size:20px;margin:30px 0 0;padding-top:16px;border-top:2px solid var(--ln
 const PHONE = "4082064093";
 const SHEET_URL = "https://script.google.com/macros/s/AKfycby9Ce90Fm_bZ0bXVSRGdSIn8g8TZSSkY0VXeFNpBkVrS0gFLAwtFOk6jk_zvCB2LhliMA/exec";
 let reportId = "", payload = null;
+let LISTS = (()=>{try{return JSON.parse(localStorage.getItem("hci_lists"))||{jobs:[],crew:[]}}catch(e){return {jobs:[],crew:[]}}})();
+const OTRO="__otro";
+function fillSel(sel, inp, items, keep){
+  const cur = keep!==undefined ? keep : (sel.hidden ? inp.value : (sel.value===OTRO ? inp.value : sel.value));
+  if(!items.length){ sel.hidden=true; inp.hidden=false; if(cur) inp.value=cur; return; }
+  sel.hidden=false;
+  sel.innerHTML='<option value="">Toque para escoger / Tap to pick</option>'+items.map(i=>`<option>${esc(i)}</option>`).join("")+`<option value="${OTRO}">Otro / Other</option>`;
+  if(cur && items.includes(cur)){ sel.value=cur; inp.hidden=true; }
+  else if(cur){ sel.value=OTRO; inp.hidden=false; inp.value=cur; }
+  else { sel.value=""; inp.hidden=true; }
+}
+function pick(sel, inp){ return (!sel.hidden && sel.value!==OTRO) ? sel.value : inp.value.trim(); }
+function wire(sel, inp){ sel.addEventListener("change",()=>{ inp.hidden = sel.value!==OTRO; if(!inp.hidden) inp.focus(); }); }
+const getName = () => pick($("nombreSel"), $("nombre"));
+const jobVal = j => pick(j.querySelector(".trs"), j.querySelector(".tr"));
+function applyLists(){
+  fillSel($("nombreSel"), $("nombre"), LISTS.crew||[]);
+  jobs().forEach(j=>fillSel(j.querySelector(".trs"), j.querySelector(".tr"), LISTS.jobs||[]));
+  refresh();
+}
+function loadLists(){
+  fetch(SHEET_URL).then(r=>r.json()).then(d=>{
+    LISTS={jobs:d.jobs||[],crew:d.crew||[]};
+    try{localStorage.setItem("hci_lists",JSON.stringify(LISTS))}catch(e){}
+    applyLists();
+  }).catch(()=>{});
+}
 const CODES = ["0042 Landscape","5140 Electrical $40+/hr","5190 Electrical <$40/hr","5187 Plumbing $35+/hr","5183 Plumbing <$35/hr","5205 Concrete $36+/hr","5201 Concrete <$36/hr","5348 Tile or Stone","5432 Carpentry $46+/hr","5403 Carpentry <$46/hr","5436 Hardwood Flooring","5447 Drywall $45+/hr","5446 Drywall <$45/hr","5482 Painting $36+/hr","5474 Painting <$36/hr","5485 Stucco $42+/hr","5484 Stucco <$42/hr","5542 HVAC $37+/hr","5538 HVAC <$37/hr","6220 Excavation $45+/hr","6218 Excavation <$45/hr","8810 Clerical / N.O.C."];
 const $ = id => document.getElementById(id);
 const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -149,7 +177,7 @@ function refresh(){
   });
   $("tot").textContent=t.toFixed(1);
   // receipt job pickers
-  const names=jobs().map((j,i)=>j.querySelector(".tr").value.trim()||`Trabajo ${i+1}`);
+  const names=jobs().map((j,i)=>jobVal(j)||`Trabajo ${i+1}`);
   document.querySelectorAll(".rj").forEach(s=>{
     const cur=s.value;
     s.innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join("");
@@ -161,7 +189,8 @@ function addJob(){
   const d=document.createElement("div"); d.className="job";
   d.innerHTML=`<div class="jh"><b></b><button type="button" class="x">Quitar / Remove</button></div>
   <label>Trabajo / dirección <span class="en">/ Job address</span></label>
-  <input class="tr" list="jobList" placeholder="Ej: 601 University Ave">
+  <select class="trs"></select>
+  <input class="tr" placeholder="Escriba el trabajo / Type the job" hidden>
   <div class="row">
    <div><label>Entrada <span class="en">/ In</span></label><input class="ent" type="time"></div>
    <div><label>Salida <span class="en">/ Out</span></label><input class="sal" type="time"></div>
@@ -183,6 +212,8 @@ function addJob(){
     d.querySelector(".ent").value="07:00"; d.querySelector(".sal").value="15:30"; d.querySelector(".alm").value="30";
     if(c && CODES.includes(c)) d.querySelector(".cod").value=c;
   }
+  fillSel(d.querySelector(".trs"), d.querySelector(".tr"), LISTS.jobs||[], "");
+  wire(d.querySelector(".trs"), d.querySelector(".tr"));
   d.querySelector(".x").addEventListener("click",()=>{d.remove();refresh()});
   d.addEventListener("input",refresh); d.addEventListener("change",refresh);
   d.querySelector(".xt").addEventListener("change",e=>d.classList.toggle("isx",e.target.checked));
@@ -210,9 +241,9 @@ function addRec(){
 
 function build(){
   const err=[];
-  const nombre=$("nombre").value.trim();
+  const nombre=getName();
   if(!nombre) err.push("nombre / name");
-  const J=jobs().map((j,i)=>({n:i+1,tr:j.querySelector(".tr").value.trim(),ent:j.querySelector(".ent").value,sal:j.querySelector(".sal").value,alm:Number(j.querySelector(".alm").value),cod:j.querySelector(".cod").value,que:j.querySelector(".que").value.trim(),x:j.querySelector(".xt").checked,h:blockHours(j)}));
+  const J=jobs().map((j,i)=>({n:i+1,tr:jobVal(j),ent:j.querySelector(".ent").value,sal:j.querySelector(".sal").value,alm:Number(j.querySelector(".alm").value),cod:j.querySelector(".cod").value,que:j.querySelector(".que").value.trim(),x:j.querySelector(".xt").checked,h:blockHours(j)}));
   J.forEach(j=>{
     const tag=J.length>1?` (${j.n})`:"";
     if(!j.tr) err.push("trabajo / job"+tag);
@@ -245,7 +276,7 @@ function build(){
 }
 
 function loadRemembered(){
-  $("nombre").value=store.get("hci_nombre")||"";
+  fillSel($("nombreSel"), $("nombre"), LISTS.crew||[], store.get("hci_nombre")||"");
   $("jobList").innerHTML=(store.get("hci_jobs")||[]).map(j=>`<option value="${esc(j)}">`).join("");
 }
 function start(){
@@ -281,7 +312,9 @@ $("no").addEventListener("click",()=>setBought(false));
 $("addRec").addEventListener("click",addRec);
 $("nuevo").addEventListener("click",()=>{start();window.scrollTo(0,0)});
 $("f").addEventListener("submit",e=>e.preventDefault());
+wire($("nombreSel"), $("nombre"));
 start();
+loadLists();
 }
 </script>
 </body>
