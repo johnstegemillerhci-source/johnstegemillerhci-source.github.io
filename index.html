@@ -267,7 +267,9 @@ function build(){
     let s=0;
     t+="\nRecibos/Receipts:\n"+R.map(r=>{const m=parseFloat(r.m)||0;s+=m;return `- ${r.t||"Tienda"} $${m.toFixed(2)} | ${r.j}${r.p?` | ${r.p}`:""}`}).join("\n")+`\nTotal: $${s.toFixed(2)}`;
   } else t+="\nRecibos/Receipts: ninguno/none";
-  payload={id:reportId,fecha:$("fecha").value||today(),nombre,jobs:J.map(j=>({tr:j.tr,ent:fmt12(j.ent),sal:fmt12(j.sal),alm:j.alm,h:Math.round(j.h*100)/100,cod:j.cod,x:j.x,que:j.que})),recibos:bought?R.map(r=>({j:r.j,t:r.t,m:parseFloat(r.m)||0,p:r.p})):[]};
+  const fecha=$("fecha").value||today();
+  // One report per worker per day: same name + date = same ID, so a resend replaces the old rows (hours AND receipts)
+  payload={id:(fecha+"_"+nombre).toLowerCase().replace(/\s+/g,"_"),fecha,nombre,jobs:J.map(j=>({tr:j.tr,ent:fmt12(j.ent),sal:fmt12(j.sal),alm:j.alm,h:Math.round(j.h*100)/100,cod:j.cod,x:j.x,que:j.que})),recibos:bought?R.map(r=>({j:r.j,t:r.t,m:parseFloat(r.m)||0,p:r.p})):[]};
   store.set("hci_nombre",nombre); store.set("hci_codigo",J[0].cod);
   let saved=store.get("hci_jobs")||[];
   J.forEach(j=>{saved=[j.tr,...saved.filter(x=>x!==j.tr)]});
@@ -295,9 +297,14 @@ $("send").addEventListener("click",()=>{
 });
 function saveToSheet(){
   const el=$("saved"); el.className="saved"; el.textContent="Guardando… / Saving…";
-  fetch(SHEET_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)})
-    .then(()=>{el.textContent="✓ Guardado / Saved. Ahora mande el texto a John. / Now text it to John."})
-    .catch(()=>{el.className="saved bad";el.textContent="Sin señal: no se guardó. Mande el texto igual. / No signal: not saved. Text it anyway."});
+  // Read the sheet's answer so "Saved" only shows when the sheet really said ok
+  fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)})
+    .then(r=>r.text())
+    .then(txt=>{
+      if(String(txt).trim()==="ok"){el.textContent="✓ Guardado / Saved. TODAVÍA NO TERMINA: toque ENVIAR POR TEXTO A JOHN y luego Enviar. / NOT DONE YET: tap Text to John, then Send.";}
+      else throw new Error("bad");
+    })
+    .catch(()=>{el.className="saved bad";el.textContent="NO SE GUARDÓ. Toque TERMINÉ otra vez y mande el texto a John. / NOT SAVED. Tap I'm done again and text John.";});
 }
 $("out").addEventListener("focus",()=>{try{$("out").setSelectionRange(0,$("out").value.length)}catch(e){}});
 $("sms").addEventListener("click",()=>{location.href=`sms:${PHONE}?&body=${encodeURIComponent($("out").value)}`});
