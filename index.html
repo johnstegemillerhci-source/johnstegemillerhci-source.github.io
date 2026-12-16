@@ -116,7 +116,7 @@ h2{font-size:20px;margin:30px 0 0;padding-top:16px;border-top:2px solid var(--ln
 .send{width:100%;min-height:58px;font:inherit;font-size:19px;font-weight:800;border:0;border-radius:12px;background:var(--g);color:#fff}
 .send .en{display:block;color:#fff;font-size:13px;font-weight:600;opacity:.9}
 </style>
-<div class="bar"><div><button class="send" id="send">TERMINÉ<span class="en">I'm done</span></button></div></div>
+<div class="bar"><div><p class="err" id="err2" style="margin:0 0 8px;min-height:0"></p><button class="send" id="send">TERMINÉ<span class="en">I'm done</span></button></div></div>
 
 <script>
 {
@@ -243,6 +243,11 @@ function build(){
   const err=[];
   const nombre=getName();
   if(!nombre) err.push("nombre / name");
+  else if((LISTS.crew||[]).length && !LISTS.crew.includes(nombre)) err.push("escoja su nombre de la lista / pick your name from the list");
+  // date: not in the future, not more than 7 days back
+  const fd=$("fecha").value||today(), dd=Math.round((new Date(today())-new Date(fd))/864e5);
+  if(dd<0) err.push("la fecha no puede ser futura / date can't be in the future");
+  else if(dd>7) err.push("fecha de hace más de 7 días, llame a John / date over 7 days ago, call John");
   const J=jobs().map((j,i)=>({n:i+1,tr:jobVal(j),ent:j.querySelector(".ent").value,sal:j.querySelector(".sal").value,alm:Number(j.querySelector(".alm").value),cod:j.querySelector(".cod").value,que:j.querySelector(".que").value.trim(),x:j.querySelector(".xt").checked,h:blockHours(j)}));
   J.forEach(j=>{
     const tag=J.length>1?` (${j.n})`:"";
@@ -250,9 +255,28 @@ function build(){
     if(!j.ent||!j.sal) err.push("entrada y salida / in & out"+tag);
     if(!j.cod) err.push("código / code"+tag);
     if(!j.que) err.push("qué hicieron / what you did"+tag);
+    else if(j.que.length<5) err.push("describa mejor el trabajo / describe the work better"+tag);
+    if((LISTS.jobs||[]).length && j.tr && !LISTS.jobs.includes(j.tr)) err.push("escoja el trabajo de la lista / pick the job from the list"+tag);
+    if(j.ent&&j.sal){
+      if(mins(j.sal)<=mins(j.ent)) err.push("la salida debe ser después de la entrada / out must be after in"+tag);
+      else if(j.h<=0) err.push("horas en 0, revise almuerzo / 0 hours, check lunch"+tag);
+    }
   });
+  // jobs can't overlap in time
+  const sp=J.filter(j=>j.ent&&j.sal).map(j=>[mins(j.ent),mins(j.sal),j.n]).sort((a,b)=>a[0]-b[0]);
+  for(let i=1;i<sp.length;i++) if(sp[i][0]<sp[i-1][1]) err.push(`horas cruzadas en trabajos ${sp[i-1][2]} y ${sp[i][2]} / jobs ${sp[i-1][2]} and ${sp[i][2]} overlap`);
+  const dayH=J.reduce((a,j)=>a+j.h,0);
+  if(dayH>14) err.push("más de 14 horas en el día, revise / over 14 hours in the day, check times");
   const R=[...$("recs").children].map(r=>({t:r.querySelector(".t").value.trim(),m:r.querySelector(".m").value.replace(/[^0-9.]/g,""),j:r.querySelector(".rj").value,p:r.querySelector(".p").value.trim()})).filter(r=>r.t||r.m||r.p);
-  if(bought && R.some(r=>!r.m)) err.push("total $ de cada recibo / each receipt total");
+  if(bought && !R.length) err.push("llene el recibo o toque No / fill in the receipt or tap No");
+  R.forEach((r,i)=>{
+    const tag=R.length>1?` (${i+1})`:"", m=parseFloat(r.m);
+    if(!r.m||!(m>0)) err.push("total $ del recibo / receipt total"+tag);
+    else if(m>2500) err.push("recibo de más de $2,500, revise / receipt over $2,500, check it"+tag);
+    if(!r.t) err.push("tienda del recibo / receipt store"+tag);
+    if(!r.p) err.push("para qué es el recibo / what the receipt was for"+tag);
+  });
+  $("err2").textContent=err.length?"Revise arriba / Check above ↑":"";
   if(err.length){$("err").textContent="Falta / Missing: "+err.join(", ")+"."; $("err").scrollIntoView({block:"center"}); return null}
   $("err").textContent="";
   const [y,mo,da]=($("fecha").value||today()).split("-");
