@@ -297,6 +297,8 @@ $("send").addEventListener("click",()=>{
 });
 function saveToSheet(){
   const el=$("saved"); el.className="saved"; el.textContent="Guardando… / Saving…";
+  // Practice name: walk through the whole app without writing anything to the sheet
+  if(payload.nombre==="PRUEBA / TEST"){el.textContent="PRUEBA: no se guardó en la hoja. / TEST: not saved to the sheet.";return;}
   // Read the sheet's answer so "Saved" only shows when the sheet really said ok
   fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)})
     .then(r=>r.text())
