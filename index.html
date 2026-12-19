@@ -320,17 +320,21 @@ $("send").addEventListener("click",()=>{
   if(!topLevel) setTimeout(()=>{try{$("out").focus();$("out").setSelectionRange(0,t.length)}catch(e){}},350);
 });
 function saveToSheet(){
-  const el=$("saved"); el.className="saved"; el.textContent="Guardando… / Saving…";
+  const el=$("saved"); el.className="saved"; el.textContent="Guardando… espere / Saving… wait";
+  // Leaving the app for Messages while the save is still running can kill the save: lock the text button until it finishes
+  const sb=$("sms"); sb.disabled=true; sb.style.opacity=".45";
+  const unlock=()=>{sb.disabled=false; sb.style.opacity="";};
   // Practice name: walk through the whole app without writing anything to the sheet
-  if(payload.nombre==="PRUEBA / TEST"){el.textContent="PRUEBA: no se guardó en la hoja. / TEST: not saved to the sheet.";return;}
+  if(payload.nombre==="PRUEBA / TEST"){el.textContent="PRUEBA: no se guardó en la hoja. / TEST: not saved to the sheet.";unlock();return;}
   // Read the sheet's answer so "Saved" only shows when the sheet really said ok
-  fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload)})
+  fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(payload),keepalive:true})
     .then(r=>r.text())
     .then(txt=>{
       if(String(txt).trim()==="ok"){el.textContent="✓ Guardado / Saved. TODAVÍA NO TERMINA: toque ENVIAR POR TEXTO A JOHN y luego Enviar. / NOT DONE YET: tap Text to John, then Send.";}
       else throw new Error("bad");
     })
-    .catch(()=>{el.className="saved bad";el.textContent="NO SE GUARDÓ. Toque TERMINÉ otra vez y mande el texto a John. / NOT SAVED. Tap I'm done again and text John.";});
+    .catch(()=>{el.className="saved bad";el.textContent="NO SE GUARDÓ. Toque TERMINÉ otra vez y mande el texto a John. / NOT SAVED. Tap I'm done again and text John.";})
+    .finally(unlock);
 }
 $("out").addEventListener("focus",()=>{try{$("out").setSelectionRange(0,$("out").value.length)}catch(e){}});
 $("sms").addEventListener("click",()=>{location.href=`sms:${PHONE}?&body=${encodeURIComponent($("out").value)}`});
